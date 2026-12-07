@@ -1,0 +1,234 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidAgeGroup(val) {
+      return val in ['kids', 'teens', 'adults', 'seniors'];
+    }
+
+    function isValidAccent(val) {
+      return val in ['cerulean', 'amber', 'emerald', 'slate'];
+    }
+
+    function isValidTheme(val) {
+      return val in ['light', 'dark'];
+    }
+
+    function isValidMode(val) {
+      return val in ['classic', 'lightning', 'survival', 'daily', 'custom'];
+    }
+
+    function isValidRankTier(val) {
+      return val in ['Novice', 'Contender', 'Scholar', 'Virtuoso', 'Grandmaster'];
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+        'uid', 'displayName', 'email', 'ageGroup', 'avatarAccent',
+        'voiceEnabled', 'soundEnabled', 'theme', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'uid', 'displayName', 'email', 'ageGroup', 'avatarAccent',
+        'voiceEnabled', 'soundEnabled', 'theme', 'createdAt', 'updatedAt'
+      ]) &&
+      data.uid is string && data.uid == request.auth.uid && data.uid == userId && isValidId(data.uid) &&
+      data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+      data.email is string && data.email.size() >= 3 && data.email.size() <= 120 &&
+      isValidAgeGroup(data.ageGroup) &&
+      isValidAccent(data.avatarAccent) &&
+      data.voiceEnabled is bool &&
+      data.soundEnabled is bool &&
+      isValidTheme(data.theme) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidLeaderboardEntry(data, userId) {
+      return data.keys().hasAll([
+        'userId', 'displayName', 'ageGroup', 'avatarAccent', 'totalScore',
+        'quizzesCompleted', 'correctAnswers', 'totalQuestions', 'bestStreak',
+        'highestDifficulty', 'rankTier', 'isPublic', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'userId', 'displayName', 'ageGroup', 'avatarAccent', 'totalScore',
+        'quizzesCompleted', 'correctAnswers', 'totalQuestions', 'bestStreak',
+        'highestDifficulty', 'rankTier', 'isPublic', 'createdAt', 'updatedAt'
+      ]) &&
+      data.userId is string && data.userId == request.auth.uid && data.userId == userId && isValidId(data.userId) &&
+      data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+      isValidAgeGroup(data.ageGroup) &&
+      isValidAccent(data.avatarAccent) &&
+      data.totalScore is number && data.totalScore >= 0 && data.totalScore <= 10000000 &&
+      data.quizzesCompleted is number && data.quizzesCompleted >= 0 && data.quizzesCompleted <= 100000 &&
+      data.correctAnswers is number && data.correctAnswers >= 0 && data.correctAnswers <= 1000000 &&
+      data.totalQuestions is number && data.totalQuestions >= 0 && data.totalQuestions <= 1000000 &&
+      data.correctAnswers <= data.totalQuestions &&
+      data.bestStreak is number && data.bestStreak >= 0 && data.bestStreak <= 10000 &&
+      data.highestDifficulty is number && data.highestDifficulty >= 1 && data.highestDifficulty <= 5 &&
+      isValidRankTier(data.rankTier) &&
+      data.isPublic is bool &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidQuizSession(data, userId, sessionId) {
+      return data.keys().hasAll([
+        'sessionId', 'userId', 'mode', 'topic', 'ageGroup', 'score',
+        'correctCount', 'totalCount', 'bestStreak', 'peakDifficulty',
+        'avgResponseSec', 'durationSec', 'status', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'sessionId', 'userId', 'mode', 'topic', 'ageGroup', 'score',
+        'correctCount', 'totalCount', 'bestStreak', 'peakDifficulty',
+        'avgResponseSec', 'durationSec', 'status', 'createdAt'
+      ]) &&
+      data.sessionId is string && data.sessionId == sessionId && isValidId(data.sessionId) &&
+      data.userId is string && data.userId == request.auth.uid && data.userId == userId && isValidId(data.userId) &&
+      isValidMode(data.mode) &&
+      data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 80 &&
+      isValidAgeGroup(data.ageGroup) &&
+      data.score is number && data.score >= 0 && data.score <= 500000 &&
+      data.correctCount is number && data.correctCount >= 0 && data.correctCount <= 200 &&
+      data.totalCount is number && data.totalCount >= 1 && data.totalCount <= 200 &&
+      data.correctCount <= data.totalCount &&
+      data.bestStreak is number && data.bestStreak >= 0 && data.bestStreak <= 200 &&
+      data.peakDifficulty is number && data.peakDifficulty >= 1 && data.peakDifficulty <= 5 &&
+      data.avgResponseSec is number && data.avgResponseSec >= 0 && data.avgResponseSec <= 300 &&
+      data.durationSec is number && data.durationSec >= 0 && data.durationSec <= 3600 &&
+      data.status == 'completed' &&
+      data.createdAt is timestamp;
+    }
+
+    // --- Collection: Private User Profiles (PII isolated) ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Update Studio Profile & Preferences
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'ageGroup', 'avatarAccent',
+            'voiceEnabled', 'soundEnabled', 'theme', 'updatedAt'
+          ])
+        );
+
+      allow delete: if false;
+
+      // --- Subcollection: Immutable Completed Quiz Sessions ---
+      match /sessions/{sessionId} {
+        allow get: if isValidId(userId)
+          && isValidId(sessionId)
+          && isOwner(userId)
+          && (resource == null || existing().userId == request.auth.uid);
+
+        allow list: if isSignedIn()
+          && isValidId(userId)
+          && isOwner(userId)
+          && resource.data.userId == request.auth.uid;
+
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(sessionId)
+          && isOwner(userId)
+          && isValidQuizSession(incoming(), userId, sessionId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        // Terminal state locked: completed quiz sessions are immutable
+        allow update: if false;
+        allow delete: if false;
+      }
+    }
+
+    // --- Collection: Public Non-PII Global Leaderboard ---
+    match /leaderboard/{userId} {
+      allow get: if isSignedIn()
+        && isValidId(userId)
+        && (isOwner(userId) || (resource != null && existing().isPublic == true));
+
+      allow list: if isSignedIn()
+        && resource.data.isPublic == true;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidLeaderboardEntry(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/users/$(userId));
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidLeaderboardEntry(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Record Quiz Result & Standings Update
+          (
+            incoming().totalScore >= existing().totalScore
+            && incoming().quizzesCompleted >= existing().quizzesCompleted
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'ageGroup', 'avatarAccent', 'totalScore',
+              'quizzesCompleted', 'correctAnswers', 'totalQuestions',
+              'bestStreak', 'highestDifficulty', 'rankTier', 'isPublic', 'updatedAt'
+            ])
+          ) ||
+          // Action: Update Profile Visibility or Display Alias
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'ageGroup', 'avatarAccent', 'isPublic', 'updatedAt'
+          ])
+        );
+
+      allow delete: if false;
+    }
+  }
+}
